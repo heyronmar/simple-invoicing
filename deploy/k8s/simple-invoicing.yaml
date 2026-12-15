@@ -1,0 +1,69 @@
+# Simple Invoicing on the Umbrel k3s, reached through the shared Cloudflare
+# tunnel (namespace cloudflared, hostname invoice.heyronmar.com).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: simple-invoicing
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: simple-invoicing-data
+  namespace: simple-invoicing
+spec:
+  # SQLite lives on this volume: one writer, one node.
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simple-invoicing
+  namespace: simple-invoicing
+  labels: { app: simple-invoicing }
+spec:
+  # Exactly one replica: the database is a single SQLite file. Recreate stops
+  # the old pod before the new one opens it.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: simple-invoicing }
+  template:
+    metadata:
+      labels: { app: simple-invoicing }
+    spec:
+      securityContext:
+        fsGroup: 1000   # the image's "node" user, so it can write the volume
+      containers:
+        - name: web
+          image: simple-invoicing:IMAGE_TAG   # replaced by deploy/deploy.sh
+          imagePullPolicy: Never              # image is imported straight into k3s
+          ports: [{ containerPort: 3000, name: http }]
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /, port: http }, initialDelaySeconds: 10, periodSeconds: 30 }
+          resources:
+            requests: { cpu: 20m, memory: 96Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: simple-invoicing-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simple-invoicing
+  namespace: simple-invoicing
+spec:
+  selector: { app: simple-invoicing }
+  ports: [{ port: 80, targetPort: http, name: http }]
