@@ -10,6 +10,8 @@ export type Party = {
 
 export type LineItem = {
   id: string;
+  /** Optional service date, YYYY-MM-DD or "". Missing on invoices saved before dates existed. */
+  date?: string;
   description: string;
   unitType: UnitType;
   quantity: number;
@@ -50,4 +52,4 @@ export const emptyParty = (): Party => ({
   phone: "",
 });
 
-export const CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "NZD", "PHP", "SGD", "JPY", "INR"] as const;
+export const CURRENCIES = ["NZD", "AUD", "USD", "EUR", "GBP", "CAD", "PHP", "SGD", "JPY", "INR"] as const;

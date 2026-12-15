@@ -133,7 +133,13 @@
 /* ------------------------------------------------------------------ */
 @page {
   size: A4;
-  margin: 14mm;
+  /* Zero margin stops browsers printing their own date/title/URL headers.
+     Margins come from .invoice-paper padding and the repeating .print-spacer rows. */
+  margin: 0;
+}
+
+.print-spacer {
+  display: none;
 }
 
 @media print {
@@ -157,8 +163,13 @@
     width: 100% !important;
   }
 
-  .invoice-items thead {
+  .invoice-items thead,
+  thead.print-spacer {
     display: table-header-group;
+  }
+
+  tfoot.print-spacer {
+    display: table-footer-group;
   }
 
   .invoice-items tr,

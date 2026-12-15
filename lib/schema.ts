@@ -10,24 +10,22 @@ export const partySchema = z.object({
   phone: str(100),
 });
 
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+
 export const lineItemSchema = z.object({
   id: z.string().min(1).max(100),
+  date: isoDate.or(z.literal("")).default(""),
   description: str(1000),
   unitType: z.enum(["hrs", "qty", "none"]),
   quantity: z.coerce.number().finite().min(0).max(1e9),
   rate: z.coerce.number().finite().min(-1e12).max(1e12),
 });
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
-
 export const invoiceInputSchema = z.object({
   issueDate: isoDate,
   dueDate: isoDate.or(z.literal("")).default(""),
   currency: z.string().regex(/^[A-Z]{3}$/),
-  from: partySchema.refine((p) => p.businessName.length > 0, {
-    message: "Your business name is required",
-    path: ["businessName"],
-  }),
+  from: partySchema,
   to: partySchema.refine((p) => p.businessName.length > 0, {
     message: "Client business name is required",
     path: ["businessName"],

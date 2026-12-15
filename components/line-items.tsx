@@ -10,6 +10,7 @@ import type { UnitType } from "@/lib/types";
 
 export type FormItem = {
   id: string;
+  date: string;
   description: string;
   unitType: UnitType;
   quantity: string;
@@ -37,7 +38,8 @@ export function LineItems({ items, currency, focusId, onChange, onAdd, onRemove 
 
   return (
     <div className="grid gap-2">
-      <div className="hidden grid-cols-[1fr_6.5rem_6rem_8rem_8rem_2rem] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">
+      <div className="hidden grid-cols-[9.5rem_1fr_6.5rem_6rem_8rem_7rem_2rem] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">
+        <span>Date</span>
         <span>Description</span>
         <span>Unit</span>
         <span className="text-right">Hrs / Qty</span>
@@ -52,13 +54,21 @@ export function LineItems({ items, currency, focusId, onChange, onAdd, onRemove 
         return (
           <div
             key={item.id}
-            className="grid grid-cols-2 gap-2 rounded-lg border p-3 md:grid-cols-[1fr_6.5rem_6rem_8rem_8rem_2rem] md:items-center md:border-0 md:p-0"
+            className="grid grid-cols-2 gap-2 rounded-lg border p-3 md:grid-cols-[9.5rem_1fr_6.5rem_6rem_8rem_7rem_2rem] md:items-center md:border-0 md:p-0"
           >
+            <Input
+              aria-label={`Line ${index + 1} date (optional)`}
+              className="col-span-2 md:col-span-1"
+              type="date"
+              value={item.date ?? ""}
+              onChange={(e) => onChange(item.id, { date: e.target.value })}
+              onKeyDown={onEnter(isLast)}
+            />
             <Input
               aria-label={`Line ${index + 1} description`}
               className="col-span-2 md:col-span-1"
               placeholder="Description of work or product"
-              value={item.description}
+              value={item.description ?? ""}
               autoFocus={item.id === focusId}
               onChange={(e) => onChange(item.id, { description: e.target.value })}
               onKeyDown={onEnter(isLast)}
@@ -88,7 +98,7 @@ export function LineItems({ items, currency, focusId, onChange, onAdd, onRemove 
               step="any"
               placeholder={noUnit ? "—" : "0"}
               disabled={noUnit}
-              value={noUnit ? "" : item.quantity}
+              value={noUnit ? "" : (item.quantity ?? "")}
               onChange={(e) => onChange(item.id, { quantity: e.target.value })}
               onKeyDown={onEnter(isLast)}
             />
@@ -99,7 +109,7 @@ export function LineItems({ items, currency, focusId, onChange, onAdd, onRemove 
               inputMode="decimal"
               step="any"
               placeholder={noUnit ? "Amount" : "Rate"}
-              value={item.rate}
+              value={item.rate ?? ""}
               onChange={(e) => onChange(item.id, { rate: e.target.value })}
               onKeyDown={onEnter(isLast)}
             />

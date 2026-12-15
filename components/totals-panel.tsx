@@ -40,7 +40,7 @@ export function TotalsPanel(p: Props) {
                 min={0}
                 max={100}
                 step="any"
-                value={p.taxRate}
+                value={p.taxRate ?? ""}
                 onChange={(e) => p.onTaxRateChange(e.target.value)}
               />
               <span className="text-muted-foreground">%</span>

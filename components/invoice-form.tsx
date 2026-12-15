@@ -39,7 +39,7 @@ type Action =
   | { type: "removeItem"; id: string };
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()));
-const blankItem = (): FormItem => ({ id: newId(), description: "", unitType: "qty", quantity: "1", rate: "" });
+const blankItem = (): FormItem => ({ id: newId(), date: "", description: "", unitType: "qty", quantity: "1", rate: "" });
 
 const toIsoDate = (d: Date) => {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
@@ -55,7 +55,10 @@ function reducer(state: State, action: Action): State {
     case "party":
       return { ...state, [action.who]: { ...state[action.who], [action.field]: action.value } };
     case "item":
-      return { ...state, items: state.items.map((i) => (i.id === action.id ? { ...i, ...action.patch } : i)) };
+      return {
+        ...state,
+        items: state.items.map((i) => (i.id === action.id ? { ...blankItem(), ...i, ...action.patch, id: i.id } : i)),
+      };
     case "addItem": {
       const item = blankItem();
       return { ...state, items: [...state.items, item], focusId: item.id };
@@ -72,12 +75,19 @@ function initState(init: { invoice: Invoice | null; lastFrom: Party | null }): S
       issueDate: inv.issueDate,
       dueDate: inv.dueDate,
       currency: inv.currency,
-      from: inv.from,
-      to: inv.to,
-      items: inv.items.map((i) => ({ ...i, quantity: String(i.quantity), rate: String(i.rate) })),
+      from: { ...emptyParty(), ...inv.from },
+      to: { ...emptyParty(), ...inv.to },
+      items: inv.items.map((i) => ({
+        id: i.id,
+        date: i.date ?? "",
+        description: i.description ?? "",
+        unitType: i.unitType ?? "qty",
+        quantity: String(i.quantity ?? ""),
+        rate: String(i.rate ?? ""),
+      })),
       taxEnabled: inv.taxRate !== null,
       taxRate: inv.taxRate !== null ? String(inv.taxRate) : "10",
-      notes: inv.notes,
+      notes: inv.notes ?? "",
       focusId: null,
     };
   }
@@ -87,8 +97,8 @@ function initState(init: { invoice: Invoice | null; lastFrom: Party | null }): S
   return {
     issueDate: toIsoDate(today),
     dueDate: toIsoDate(due),
-    currency: "USD",
-    from: init.lastFrom ?? emptyParty(),
+    currency: "NZD",
+    from: { ...emptyParty(), ...init.lastFrom },
     to: emptyParty(),
     items: [blankItem()],
     taxEnabled: false,
@@ -122,8 +132,7 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
     e.preventDefault();
     setError(null);
 
-    const items = numericItems.filter((i) => i.description.trim() || i.rate !== 0);
-    if (!state.from.businessName.trim()) return setError("Please enter your business name (From).");
+    const items = numericItems.filter((i) => i.description.trim() || i.rate !== 0 || i.date);
     if (!state.to.businessName.trim()) return setError("Please enter the client's business name (Bill To).");
     if (items.length === 0) return setError("Add at least one line item with a description or rate.");
 
@@ -208,7 +217,7 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
         <PartyFields
           idPrefix="from"
           title="From"
-          description="Your business details. Remembered for next time."
+          description="Your details, all optional. Remembered for next time."
           value={state.from}
           onChange={(field, value) => dispatch({ type: "party", who: "from", field, value })}
         />
@@ -217,6 +226,7 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
           title="Bill to"
           description="Who this invoice is for."
           value={state.to}
+          requireName
           onChange={(field, value) => dispatch({ type: "party", who: "to", field, value })}
         />
       </div>
@@ -225,7 +235,7 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
         <CardHeader>
           <CardTitle>Items</CardTitle>
           <CardDescription>
-            Choose Hrs or Qty to multiply by the rate, or — for a flat amount. Press Enter on the last line to add another.
+            Date is optional. Choose Hrs or Qty to multiply by the rate, or — for a flat amount. Press Enter on the last line to add another.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">

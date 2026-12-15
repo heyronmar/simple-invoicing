@@ -11,14 +11,16 @@ type Props = {
   title: string;
   description: string;
   value: Party;
+  /** Whether the business name is required. */
+  requireName?: boolean;
   onChange: (field: keyof Party, value: string) => void;
 };
 
-export function PartyFields({ idPrefix, title, description, value, onChange }: Props) {
+export function PartyFields({ idPrefix, title, description, value, requireName = false, onChange }: Props) {
   const field = (name: keyof Party) => ({
     id: `${idPrefix}-${name}`,
     name: `${idPrefix}.${name}`,
-    value: value[name],
+    value: value[name] ?? "",
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(name, e.target.value),
   });
 
@@ -31,9 +33,9 @@ export function PartyFields({ idPrefix, title, description, value, onChange }: P
       <CardContent className="grid gap-4">
         <div className="grid gap-1.5">
           <Label htmlFor={`${idPrefix}-businessName`}>
-            Business name <span className="text-destructive">*</span>
+            Business name {requireName && <span className="text-destructive">*</span>}
           </Label>
-          <Input {...field("businessName")} placeholder="Acme Pty Ltd" autoComplete="organization" required />
+          <Input {...field("businessName")} placeholder="Acme Pty Ltd" autoComplete="organization" required={requireName} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={`${idPrefix}-attention`}>Attention to</Label>
