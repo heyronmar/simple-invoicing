@@ -22,6 +22,8 @@ export const lineItemSchema = z.object({
 });
 
 export const invoiceInputSchema = z.object({
+  /** Empty means "use the next number in sequence". */
+  number: str(50),
   issueDate: isoDate,
   dueDate: isoDate.or(z.literal("")).default(""),
   currency: z.string().regex(/^[A-Z]{3}$/),

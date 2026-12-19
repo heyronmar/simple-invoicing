@@ -3,7 +3,7 @@
 import { useMemo, useReducer, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FileText, Loader2 } from "lucide-react";
+import { Copy, FileText, Loader2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { computeTotals } from "@/lib/totals";
 import { CURRENCIES, emptyParty, type Invoice, type InvoiceInput, type InvoiceSummary, type Party } from "@/lib/types";
 
 type State = {
+  number: string;
   issueDate: string;
   dueDate: string;
   currency: string;
@@ -31,7 +32,7 @@ type State = {
 };
 
 type Action =
-  | { type: "set"; field: "issueDate" | "dueDate" | "currency" | "notes" | "taxRate"; value: string }
+  | { type: "set"; field: "number" | "issueDate" | "dueDate" | "currency" | "notes" | "taxRate"; value: string }
   | { type: "taxEnabled"; value: boolean }
   | { type: "party"; who: "from" | "to"; field: keyof Party; value: string }
   | { type: "item"; id: string; patch: Partial<FormItem> }
@@ -68,17 +69,26 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-function initState(init: { invoice: Invoice | null; lastFrom: Party | null }): State {
-  const inv = init.invoice;
+function initState(init: {
+  invoice: Invoice | null;
+  template: Invoice | null;
+  lastFrom: Party | null;
+  nextNumber: string;
+}): State {
+  const fresh = newInvoiceState(init.lastFrom, init.nextNumber);
+  const inv = init.invoice ?? init.template;
   if (inv) {
+    // Editing keeps the invoice's own number and dates; duplicating takes new ones and fresh line ids.
+    const copy = !init.invoice;
     return {
-      issueDate: inv.issueDate,
-      dueDate: inv.dueDate,
+      number: copy ? fresh.number : inv.number,
+      issueDate: copy ? fresh.issueDate : inv.issueDate,
+      dueDate: copy ? fresh.dueDate : inv.dueDate,
       currency: inv.currency,
       from: { ...emptyParty(), ...inv.from },
       to: { ...emptyParty(), ...inv.to },
       items: inv.items.map((i) => ({
-        id: i.id,
+        id: copy ? newId() : i.id,
         date: i.date ?? "",
         description: i.description ?? "",
         unitType: i.unitType ?? "qty",
@@ -91,14 +101,19 @@ function initState(init: { invoice: Invoice | null; lastFrom: Party | null }): S
       focusId: null,
     };
   }
+  return fresh;
+}
+
+function newInvoiceState(lastFrom: Party | null, nextNumber: string): State {
   const today = new Date();
   const due = new Date(today);
   due.setDate(due.getDate() + 14);
   return {
+    number: nextNumber,
     issueDate: toIsoDate(today),
     dueDate: toIsoDate(due),
     currency: "NZD",
-    from: { ...emptyParty(), ...init.lastFrom },
+    from: { ...emptyParty(), ...lastFrom },
     to: emptyParty(),
     items: [blankItem()],
     taxEnabled: false,
@@ -110,14 +125,16 @@ function initState(init: { invoice: Invoice | null; lastFrom: Party | null }): S
 
 type Props = {
   invoice: Invoice | null;
+  /** Invoice to copy into a new one (Duplicate). */
+  template?: Invoice | null;
   lastFrom: Party | null;
   nextNumber: string;
   recent: InvoiceSummary[];
 };
 
-export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
+export function InvoiceForm({ invoice, template = null, lastFrom, nextNumber, recent }: Props) {
   const router = useRouter();
-  const [state, dispatch] = useReducer(reducer, { invoice, lastFrom }, initState);
+  const [state, dispatch] = useReducer(reducer, { invoice, template, lastFrom, nextNumber }, initState);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,10 +150,12 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
     setError(null);
 
     const items = numericItems.filter((i) => i.description.trim() || i.rate !== 0 || i.date);
+    if (!state.number.trim()) return setError("Please enter an invoice number.");
     if (!state.to.businessName.trim()) return setError("Please enter the client's business name (Bill To).");
     if (items.length === 0) return setError("Add at least one line item with a description or rate.");
 
     const payload: InvoiceInput = {
+      number: state.number.trim(),
       issueDate: state.issueDate,
       dueDate: state.dueDate,
       currency: state.currency,
@@ -168,10 +187,16 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
       <Card>
         <CardContent className="grid gap-4 sm:grid-cols-4">
           <div className="grid gap-1.5">
-            <Label>Invoice #</Label>
-            <div className="flex h-8 items-center rounded-lg border bg-muted/50 px-2.5 text-sm tabular-nums">
-              {invoice?.number ?? nextNumber}
-            </div>
+            <Label htmlFor="number">Invoice #</Label>
+            <Input
+              id="number"
+              value={state.number}
+              required
+              maxLength={50}
+              autoComplete="off"
+              className="tabular-nums"
+              onChange={(e) => dispatch({ type: "set", field: "number", value: e.target.value })}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="issueDate">Issue date</Label>
@@ -295,19 +320,32 @@ export function InvoiceForm({ invoice, lastFrom, nextNumber, recent }: Props) {
         <Card>
           <CardHeader>
             <CardTitle>Recent invoices</CardTitle>
+            <CardDescription>
+              Duplicate one to reuse its client and line items.{" "}
+              <Link href="/invoices" className="underline underline-offset-4">
+                See all invoices
+              </Link>
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <ul className="divide-y text-sm">
               {recent.map((r) => (
-                <li key={r.id}>
+                <li key={r.id} className="flex items-center gap-2">
                   <Link
                     href={`/invoice/${r.id}`}
-                    className="flex items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted"
                   >
                     <span className="font-medium tabular-nums">{r.number}</span>
                     <span className="flex-1 truncate text-muted-foreground">{r.client}</span>
                     <span className="hidden text-muted-foreground sm:inline">{formatDate(r.issueDate)}</span>
                     <span className="tabular-nums">{formatMoney(r.total, r.currency)}</span>
+                  </Link>
+                  <Link
+                    href={`/?duplicate=${r.id}`}
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
+                    title="New invoice with the same client and items"
+                  >
+                    <Copy data-icon="inline-start" /> Duplicate
                   </Link>
                 </li>
               ))}

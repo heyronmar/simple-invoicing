@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getInvoice, updateInvoice } from "@/lib/db";
+import { DuplicateInvoiceNumberError, getInvoice, updateInvoice } from "@/lib/db";
 import { invoiceInputSchema } from "@/lib/schema";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/invoices/[id]">) {
@@ -22,7 +22,12 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/invoices/[id
   if (!parsed.success) {
     return Response.json({ error: parsed.error.issues[0]?.message ?? "Invalid invoice" }, { status: 400 });
   }
-  const invoice = updateInvoice(id, parsed.data);
-  if (!invoice) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json({ id: invoice.id, number: invoice.number });
+  try {
+    const invoice = updateInvoice(id, parsed.data);
+    if (!invoice) return Response.json({ error: "Not found" }, { status: 404 });
+    return Response.json({ id: invoice.id, number: invoice.number });
+  } catch (err) {
+    if (err instanceof DuplicateInvoiceNumberError) return Response.json({ error: err.message }, { status: 409 });
+    throw err;
+  }
 }

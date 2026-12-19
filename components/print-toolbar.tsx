@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, Copy, Download, List, Pencil, Printer } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 type Props = { id: string; number: string; client: string };
@@ -25,6 +25,12 @@ export function PrintToolbar({ id, number, client }: Props) {
         </Link>
         <Link href={`/?edit=${id}`} className={buttonVariants({ variant: "outline" })}>
           <Pencil data-icon="inline-start" /> Edit
+        </Link>
+        <Link href={`/?duplicate=${id}`} className={buttonVariants({ variant: "outline" })}>
+          <Copy data-icon="inline-start" /> Duplicate
+        </Link>
+        <Link href="/invoices" className={buttonVariants({ variant: "ghost" })}>
+          <List data-icon="inline-start" /> Invoices
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" onClick={() => window.print()}>

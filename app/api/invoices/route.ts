@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { z } from "zod";
-import { createInvoice, listInvoices } from "@/lib/db";
+import { createInvoice, DuplicateInvoiceNumberError, listInvoices } from "@/lib/db";
 import { invoiceInputSchema } from "@/lib/schema";
 
 export async function GET() {
@@ -23,6 +23,11 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const invoice = createInvoice(parsed.data);
-  return Response.json({ id: invoice.id, number: invoice.number }, { status: 201 });
+  try {
+    const invoice = createInvoice(parsed.data);
+    return Response.json({ id: invoice.id, number: invoice.number }, { status: 201 });
+  } catch (err) {
+    if (err instanceof DuplicateInvoiceNumberError) return Response.json({ error: err.message }, { status: 409 });
+    throw err;
+  }
 }

@@ -1,5 +1,10 @@
 # Simple Invoicing on the Umbrel k3s, reached through the shared Cloudflare
 # tunnel (namespace cloudflared, hostname invoice.heyronmar.com).
+# Sign-in needs the Secret "simple-invoicing-auth" with keys ADMIN_EMAIL,
+# ADMIN_PASSWORD and SESSION_SECRET. Kept out of git; create it once with:
+#   kubectl -n simple-invoicing create secret generic simple-invoicing-auth \
+#     --from-literal=ADMIN_EMAIL=... --from-literal=ADMIN_PASSWORD=... \
+#     --from-literal=SESSION_SECRET="$(openssl rand -base64 32)"
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -43,10 +48,12 @@ spec:
           image: simple-invoicing:IMAGE_TAG   # replaced by deploy/deploy.sh
           imagePullPolicy: Never              # image is imported straight into k3s
           ports: [{ containerPort: 3000, name: http }]
+          envFrom:
+            - secretRef: { name: simple-invoicing-auth }
           volumeMounts:
             - { name: data, mountPath: /app/data }
-          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10 }
-          livenessProbe: { httpGet: { path: /, port: http }, initialDelaySeconds: 10, periodSeconds: 30 }
+          readinessProbe: { httpGet: { path: /login, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /login, port: http }, initialDelaySeconds: 10, periodSeconds: 30 }
           resources:
             requests: { cpu: 20m, memory: 96Mi }
             limits: { memory: 384Mi }

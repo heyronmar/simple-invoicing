@@ -47,44 +47,71 @@ function setSetting(key: string, value: string) {
 
 const formatInvoiceNumber = (n: number) => `INV-${String(n).padStart(4, "0")}`;
 
-export function peekNextInvoiceNumber(): string {
-  return formatInvoiceNumber(Number(getSetting("next_number") ?? "1"));
+export class DuplicateInvoiceNumberError extends Error {
+  constructor(number: string) {
+    super(`Invoice number ${number} is already used by another invoice.`);
+  }
 }
 
-export function createInvoice(input: InvoiceInput): Invoice {
+function assertNumberFree(number: string, exceptId?: string) {
+  const row = getDb()
+    .prepare("SELECT id FROM invoices WHERE number = ? COLLATE NOCASE AND id IS NOT ?")
+    .get(number, exceptId ?? null);
+  if (row) throw new DuplicateInvoiceNumberError(number);
+}
+
+/** Moves the sequence past a typed number such as INV-0007, so the next suggestion is INV-0008. Never moves it back. */
+function advanceSequencePast(number: string) {
+  const digits = /(\d+)$/.exec(number)?.[1];
+  const next = Number(getSetting("next_number") ?? "1");
+  if (digits && Number(digits) + 1 > next) setSetting("next_number", String(Number(digits) + 1));
+}
+
+function inTransaction<T>(fn: () => T): T {
   const db = getDb();
   db.exec("BEGIN IMMEDIATE");
   try {
-    const next = Number(getSetting("next_number") ?? "1");
-    const invoice: Invoice = {
-      ...input,
-      id: randomUUID(),
-      number: formatInvoiceNumber(next),
-      createdAt: new Date().toISOString(),
-    };
-    db.prepare("INSERT INTO invoices (id, number, data, created_at) VALUES (?, ?, ?, ?)").run(
-      invoice.id,
-      invoice.number,
-      JSON.stringify(invoice),
-      invoice.createdAt,
-    );
-    setSetting("next_number", String(next + 1));
-    setSetting("last_from", JSON.stringify(input.from));
+    const result = fn();
     db.exec("COMMIT");
-    return invoice;
+    return result;
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
 }
 
+export function peekNextInvoiceNumber(): string {
+  return formatInvoiceNumber(Number(getSetting("next_number") ?? "1"));
+}
+
+export function createInvoice(input: InvoiceInput): Invoice {
+  return inTransaction(() => {
+    const number = input.number || peekNextInvoiceNumber();
+    assertNumberFree(number);
+    const invoice: Invoice = { ...input, number, id: randomUUID(), createdAt: new Date().toISOString() };
+    getDb()
+      .prepare("INSERT INTO invoices (id, number, data, created_at) VALUES (?, ?, ?, ?)")
+      .run(invoice.id, invoice.number, JSON.stringify(invoice), invoice.createdAt);
+    advanceSequencePast(number);
+    setSetting("last_from", JSON.stringify(input.from));
+    return invoice;
+  });
+}
+
 export function updateInvoice(id: string, input: InvoiceInput): Invoice | null {
-  const existing = getInvoice(id);
-  if (!existing) return null;
-  const invoice: Invoice = { ...input, id, number: existing.number, createdAt: existing.createdAt };
-  getDb().prepare("UPDATE invoices SET data = ? WHERE id = ?").run(JSON.stringify(invoice), id);
-  setSetting("last_from", JSON.stringify(input.from));
-  return invoice;
+  return inTransaction(() => {
+    const existing = getInvoice(id);
+    if (!existing) return null;
+    const number = input.number || existing.number;
+    assertNumberFree(number, id);
+    const invoice: Invoice = { ...input, number, id, createdAt: existing.createdAt };
+    getDb()
+      .prepare("UPDATE invoices SET number = ?, data = ? WHERE id = ?")
+      .run(invoice.number, JSON.stringify(invoice), id);
+    advanceSequencePast(number);
+    setSetting("last_from", JSON.stringify(input.from));
+    return invoice;
+  });
 }
 
 export function getInvoice(id: string): Invoice | null {
@@ -94,7 +121,8 @@ export function getInvoice(id: string): Invoice | null {
   return row ? (JSON.parse(row.data) as Invoice) : null;
 }
 
-export function listInvoices(limit = 20): InvoiceSummary[] {
+/** Newest first; all of them when no limit is given. */
+export function listInvoices(limit = -1): InvoiceSummary[] {
   const rows = getDb()
     .prepare("SELECT data FROM invoices ORDER BY created_at DESC LIMIT ?")
     .all(limit) as { data: string }[];

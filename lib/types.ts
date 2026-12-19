@@ -19,6 +19,8 @@ export type LineItem = {
 };
 
 export type InvoiceInput = {
+  /** Empty on create means "use the next number in sequence". */
+  number: string;
   issueDate: string;
   dueDate: string;
   currency: string;
