@@ -2,7 +2,7 @@ import "server-only";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Invoice, InvoiceInput, InvoiceSummary, Party } from "./types";
 import { computeTotals } from "./totals";
 
@@ -28,9 +28,20 @@ function getDb(): DatabaseSync {
       value TEXT NOT NULL
     );
   `);
+  // Share links: an unguessable token per invoice, added to older databases and backfilled.
+  const columns = db.prepare("PRAGMA table_info(invoices)").all() as { name: string }[];
+  if (!columns.some((c) => c.name === "share_token")) {
+    db.exec("ALTER TABLE invoices ADD COLUMN share_token TEXT");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS invoices_share_token ON invoices (share_token)");
+  const missing = db.prepare("SELECT id FROM invoices WHERE share_token IS NULL").all() as { id: string }[];
+  const setToken = db.prepare("UPDATE invoices SET share_token = ? WHERE id = ?");
+  for (const { id } of missing) setToken.run(newShareToken(), id);
   globalForDb.__invoiceDb = db;
   return db;
 }
+
+const newShareToken = () => randomBytes(18).toString("base64url");
 
 function getSetting(key: string): string | undefined {
   const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as
@@ -90,8 +101,8 @@ export function createInvoice(input: InvoiceInput): Invoice {
     assertNumberFree(number);
     const invoice: Invoice = { ...input, number, id: randomUUID(), createdAt: new Date().toISOString() };
     getDb()
-      .prepare("INSERT INTO invoices (id, number, data, created_at) VALUES (?, ?, ?, ?)")
-      .run(invoice.id, invoice.number, JSON.stringify(invoice), invoice.createdAt);
+      .prepare("INSERT INTO invoices (id, number, data, created_at, share_token) VALUES (?, ?, ?, ?, ?)")
+      .run(invoice.id, invoice.number, JSON.stringify(invoice), invoice.createdAt, newShareToken());
     advanceSequencePast(number);
     setSetting("last_from", JSON.stringify(input.from));
     return invoice;
@@ -122,6 +133,21 @@ export function getInvoice(id: string): Invoice | null {
 }
 
 /** Newest first; all of them when no limit is given. */
+/** The secret token for an invoice's public, read-only share link. */
+export function getShareToken(id: string): string | null {
+  const row = getDb().prepare("SELECT share_token FROM invoices WHERE id = ?").get(id) as
+    | { share_token: string }
+    | undefined;
+  return row?.share_token ?? null;
+}
+
+export function getInvoiceByShareToken(token: string): Invoice | null {
+  const row = getDb().prepare("SELECT data FROM invoices WHERE share_token = ?").get(token) as
+    | { data: string }
+    | undefined;
+  return row ? (JSON.parse(row.data) as Invoice) : null;
+}
+
 export function listInvoices(limit = -1): InvoiceSummary[] {
   const rows = getDb()
     .prepare("SELECT data FROM invoices ORDER BY created_at DESC LIMIT ?")

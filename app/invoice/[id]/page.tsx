@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { PrintToolbar } from "@/components/print-toolbar";
-import { getInvoice } from "@/lib/db";
+import { getInvoice, getShareToken } from "@/lib/db";
 
 async function InvoiceView({ params }: { params: PageProps<"/invoice/[id]">["params"] }) {
   await connection();
@@ -13,7 +13,11 @@ async function InvoiceView({ params }: { params: PageProps<"/invoice/[id]">["par
 
   return (
     <>
-      <PrintToolbar id={invoice.id} number={invoice.number} client={invoice.to.businessName} />
+      <PrintToolbar
+        number={invoice.number}
+        client={invoice.to.businessName}
+        admin={{ id: invoice.id, sharePath: `/share/${getShareToken(invoice.id)}` }}
+      />
       <div className="invoice-page px-4 py-8 sm:py-12">
         <InvoiceDocument invoice={invoice} />
       </div>
